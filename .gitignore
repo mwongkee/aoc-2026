@@ -15,3 +15,5 @@ rustc-ice-*.txt
 
 # Optional: ignore Cargo.lock for libraries (keep for binaries)
 # Cargo.lock
+
+/aoc/inputs/
