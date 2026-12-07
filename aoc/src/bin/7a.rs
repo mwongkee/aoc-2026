@@ -2,22 +2,26 @@ use std::{collections::HashSet, fs, os::fd::IntoRawFd};
 use petgraph::{Undirected, graph::{Graph, NodeIndex, UnGraph}};
 use std::collections::HashMap;
 use regex::Regex;
+use petgraph::algo::dijkstra;
 
 fn main() {
 
-    let mut g = UnGraph::<(), ()>::default();
+    let mut g = Graph::<(), ()>::default();
     let mut edges: Vec<(String, String)> = Vec::new();
 
     let mut coords: HashMap<String, (i32, i32)> = HashMap::new();
     let mut relatives: HashMap<String, (i32, i32, String)> = HashMap::new();
     let mut betweens: HashMap<String, (String, String)> = HashMap::new();
+    let mut nodes: HashMap<String, NodeIndex> = HashMap::new();
 
+    g.add_node(());
+    g.add_edge(NodeIndex::from(0), NodeIndex::from(0),());
 
     let coords_re = Regex::new(r"([A-Z]*) is at (\d+),(\d+)").unwrap();
-    let relatives_re = Regex::new(r"([A-Z]*) is ([-+]\d+),[-+](\d+) from ([A-Z]*)").unwrap();
+    let relatives_re = Regex::new(r"([A-Z]*) is ([-+]\d+),([-+]\d+) from ([A-Z]*)").unwrap();
     let betweens_re = Regex::new(r"([A-Z]*) is between ([A-Z]*) and ([A-Z]*)").unwrap();
 
-    let content_str = fs::read_to_string("/home/mattw/local_wsl_github_code/aoc-2026/aoc/inputs/7a_test.txt")
+    let content_str = fs::read_to_string("/home/mattw/local_wsl_github_code/aoc-2026/aoc/inputs/7a.txt")
     .expect("Need contents");
     let lines: Vec<String> = content_str.lines().map(String::from).collect();
 
@@ -37,6 +41,9 @@ fn main() {
             let f4 = rels.get(4).unwrap().as_str();
             relatives.insert(String::from(f1), (f2, f3, String::from(f4)));
             edges.push((String::from(f1), String::from(f4)));
+            add_node(&f1.to_string(), &mut nodes, &mut g);
+            add_node(&f4.to_string(), &mut nodes, &mut g);
+            add_edge(&f1.to_string(), &f4.to_string(), &nodes, &mut g);
         }
         else if let Some(btws) = betweens_re.captures(&line) {
             println!("{:?} {:?}", line, btws);
@@ -46,6 +53,11 @@ fn main() {
             betweens.insert(String::from(f1), (String::from(f2), String::from(f3)));
             edges.push((String::from(f1), String::from(f2)));
             edges.push((String::from(f1), String::from(f3)));
+            add_node(&f1.to_string(), &mut nodes, &mut g);
+            add_node(&f2.to_string(), &mut nodes, &mut g);
+            add_node(&f3.to_string(), &mut nodes, &mut g);
+            add_edge(&f1.to_string(), &f2.to_string(), &nodes, &mut g);
+            add_edge(&f1.to_string(), &f3.to_string(), &nodes, &mut g);
         } else {
             println!("Couldn't match");
         }
@@ -53,24 +65,79 @@ fn main() {
 
 
     println!("coords");
-    for coord in coords {
-        println!("{:?}", coord);
+    // for coord in coords {
+    //     println!("{:?}", coord);
+    // }
+
+    // println!("rels");
+    // for rel in relatives {
+    //     println!("{:?}", rel);
+    // }
+
+    // println!("betweens");
+    // for bet in betweens {
+    //     println!("{:?}", bet);
+    // }
+
+    // println!("edges");
+    // for edge in edges {
+    //     println!("{:?}", edge);
+    // }
+
+    let res = dijkstra(&g, *nodes.get("SHOVEL").unwrap(), None, |_| 1);
+    println!("dijkstra: {:?}", res);
+    println!("{:?}", g);
+
+    println!("{:?}", nodes);
+
+    let mut sorted_dist: Vec<_> = res.iter().collect();
+    sorted_dist.sort_by(|a, b| b.1.cmp(a.1));
+
+    let reverse_node_lookup: HashMap<_, _> = nodes.into_iter().map(|a| (a.1, a.0)).collect();
+    
+    for (k, v) in sorted_dist {
+        println!("{:?} {:?}", k, v);
+        let node_name = reverse_node_lookup.get(k).unwrap();
+        if coords.contains_key(node_name) {
+            println!("Have coord of {:?}, {:?}", node_name, coords.get(node_name).unwrap());
+        } else if relatives.contains_key(node_name) {
+            println!("Relatives: {:?}", relatives.get(node_name).unwrap());
+            let rel = relatives.get(node_name).unwrap();
+            let x1y1 = coords.get(&rel.2).unwrap();
+            let x2 = x1y1.0 + rel.0;
+            let y2 = x1y1.1 + rel.1;
+            coords.insert(String::from(node_name), (x2, y2));
+            println!("Found {node_name} {x2} {y2}")
+        } else if betweens.contains_key(node_name) {
+            println!("Betweens: {:?}", betweens.get(node_name).unwrap());
+            let bet = betweens.get(node_name).unwrap();
+            let x1y1 = coords.get(&bet.0).unwrap();
+            let x2y2 = coords.get(&bet.1).unwrap();
+            let x3 = (x1y1.0 + x2y2.0) / 2;
+            let y3 = (x1y1.1 + x2y2.1) / 2;
+            coords.insert(String::from(node_name), (x3, y3));
+            println!("Found {node_name} {x3} {y3}")
+        }
     }
 
-    println!("rels");
-    for rel in relatives {
-        println!("{:?}", rel);
-    }
-
-    println!("betweens");
-    for bet in betweens {
-        println!("{:?}", bet);
-    }
-
-    println!("edges");
-    for edge in edges {
-        println!("{:?}", edge);
-    }
+    let shovel = coords.get(&String::from("SHOVEL")).unwrap();
+    println!("{:?}", shovel);
 
 }
 
+fn add_node(node_name: &String, nodes: &mut HashMap<String, NodeIndex>, g: &mut Graph<(), ()>) -> () {
+    if !nodes.contains_key(node_name) {
+        let res = g.add_node(());
+        nodes.insert(String::from(node_name), res);
+
+    }
+}
+
+
+fn add_edge(n1: &String, n2: &String, nodes: &HashMap<String, NodeIndex>, g: &mut Graph<(), ()>) -> () {
+    let i1 = nodes.get(n1).unwrap();
+    let i2 = nodes.get(n2).unwrap();
+    println!("adding edge: {n1} {:?} {n2} {:?}", i1, i2);
+
+    g.add_edge(*i1, *i2, ());
+}
