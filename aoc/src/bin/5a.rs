@@ -1,60 +1,67 @@
 use std::fs;
 // use std::collections::HashMap;
+use std::collections::HashSet;
+use std::hash::Hash;
 use regex::Regex;
+
 fn main() {
 
-    let content_str = fs::read_to_string("/home/mattw/local_wsl_github_code/aoc-2026/aoc/inputs/5a_test.txt")
-    .expect("Need contents");
-    println!("{content_str}");
+    // let content_str = fs::read_to_string("/home/mattw/local_wsl_github_code/aoc-2026/aoc/inputs/5a_test.txt")
+    // .expect("Need contents");
+    // println!("{content_str}");
 
-    struct Calc<F: Fn(i32) -> i32>(Vec<F>);
-    let mut funcs = Calc(Vec::new());
+    let mut nums: HashSet<i32> = HashSet::new();
+    for i in 0..10 {
+        for j in 0..10 {
+            for k in 0..10 {
+                nums.insert(apply_fn(k, apply_fn(j, apply_fn(i, 0))));
 
-    let reg = Regex::new(r"\[(.*?)]").unwrap();
-    let arrow_reg = Regex::new(r"\[(\d)->(\d)]").unwrap();
-    let div_reg = Regex::new(r"\[/(\d)]").unwrap();
-    let mult_reg = Regex::new(r"\[\*(\d)]").unwrap();
-    let digit_reg = Regex::new(r"\[(\d)]").unwrap();
-
-    for mat in reg.find_iter(&content_str) {
-        println!("{:?}", mat);
-
-        if mat.as_str() == "[oct]" {
-            println!("[oct]");
-        } else if mat.as_str() == "[bksp]" {
-            println!("[bksp]");
-        }
-        else if let Some(x) =  arrow_reg.captures(mat.as_str()) {
-            println!("arrow:{:?}, {:?}", x.get(1), x.get(2));
-        }
-        else if let Some(x) =  div_reg.captures(mat.as_str()) {
-            println!("div:{:?}", x.get(1));
-        }
-        else if let Some(x) =  mult_reg.captures(mat.as_str()) {
-            println!("mult:{:?}", x.get(1));
-        }
-        else if let Some(x) =  digit_reg.captures(mat.as_str()) {
-            println!("digit:{:?}", x.get(1));
-            let digit: i32 = x.get(1).unwrap().as_str().parse::<i32>().unwrap();
-            funcs.0.push(|x| x*10 + digit);
-
+            }
         }
     }
 
+    let mut total = 0;
+    for num in nums.iter() {
+        total += num;
+        println!("{num}");
+    }
+    println!("total:{total}");
 
-    // let cap = reg.captures(&content_str).unwrap();
-    // for c in cap.iter() {
-    //     println!("{:?}", c.unwrap());
+
+    // for i in 0..10 {
+    //     let test = apply_fn(i, 1501);
+    //     println!("{i} = {test}");
     // }
-    // println!("{:?}", cap);
+}
 
-    // let lines: Vec<String> = content_str.lines().map(String::from).collect();
-
-    // let barcode = lines.join("");
-    // println!("{barcode}");
-    // println!("{:?}", barcode.len());
-
-    // let score = solve_line(&barcode);
-    // println!("{barcode} {score}");
-
+fn apply_fn(i: i32, x: i32) -> i32 {
+    if i == 0 {
+        return x;
+    } else if i == 1 {
+        let xc = x.to_string().replace('0', &String::from('9'));
+        return xc.parse::<i32>().unwrap();
+    } else if i == 2 {
+        let mut xc = x.to_string();
+        // println!("{xc}");
+        xc.pop();
+        if xc.len() == 0 { return 0; }
+        // println!("{xc}");
+        return xc.parse::<i32>().unwrap();
+    } else if i == 3  {
+        let xc = x.to_string().replace('1', &String::from('9'));
+        return xc.parse::<i32>().unwrap();
+    } else if i == 4  {
+        return x / 2;
+    } else if i == 5  {
+        let xc = format!("{x:o}");
+        return xc.parse::<i32>().unwrap();
+    } else if i == 6   {
+        return x*10 + 3;
+    } else if i == 7   {
+        return x*10 + 2;
+    } else if i == 8   {
+        return x*9;
+    } else if i == 9   {
+        return x*5;
+    } else { return 0; }
 }
