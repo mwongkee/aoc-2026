@@ -3,7 +3,7 @@ use petgraph::{Undirected, graph::{Graph, NodeIndex, UnGraph}};
 use std::collections::HashMap;
 use regex::Regex;
 use petgraph::algo::dijkstra;
-use plotters::prelude::*; 
+use faer::sparse::*;
 
 fn main() {
 
@@ -14,6 +14,14 @@ fn main() {
     let mut relatives: HashMap<String, (i32, i32, String)> = HashMap::new();
     let mut betweens: HashMap<String, (String, String)> = HashMap::new();
     let mut nodes: HashMap<String, NodeIndex> = HashMap::new();
+
+    // let mut x_triplets: Vec<(i32, i32, f64)> = Vec::new();
+    let mut x_triplets: Vec<Triplet<usize, usize, f64>> = Vec::new();
+    // let mut y_triplets: Vec<(i32, i32, f64)> = Vec::new();
+    let mut y_triplets: Vec<Triplet<usize, usize, f64>> = Vec::new();
+    let mut x_b: Vec<(usize, f64)> = Vec::new();
+    let mut y_b: Vec<(usize, f64)> = Vec::new();
+    let mut col_nums: HashMap<String, i32> = HashMap::new();
 
     g.add_node(());
     g.add_edge(NodeIndex::from(0), NodeIndex::from(0),());
@@ -26,6 +34,8 @@ fn main() {
     .expect("Need contents");
     let lines: Vec<String> = content_str.lines().map(String::from).collect();
 
+    let mut eq_num = 0;
+
     for line in lines {
         if let Some(crds) = coords_re.captures(&line) {
             println!("{:?} {:?}", line, crds);
@@ -33,6 +43,14 @@ fn main() {
             let f2 = crds.get(2).unwrap().as_str().parse::<i32>().unwrap();
             let f3 = crds.get(3).unwrap().as_str().parse::<i32>().unwrap();
             coords.insert(String::from(f1), (f2, f3));
+
+            let col_num = get_col_num(&String::from(f1), &mut col_nums);
+            x_triplets.push(Triplet::new(eq_num, col_num, 1 as f64));
+            y_triplets.push(Triplet::new(eq_num, col_num, 1 as f64));
+            x_b.push((eq_num, f2 as f64));
+            y_b.push((eq_num, f3 as f64));
+            eq_num += 1;
+
         }
         else if let Some(rels) = relatives_re.captures(&line) {
             println!("{:?} {:?}", line, rels);
@@ -45,6 +63,24 @@ fn main() {
             add_node(&f1.to_string(), &mut nodes, &mut g);
             add_node(&f4.to_string(), &mut nodes, &mut g);
             add_edge(&f1.to_string(), &f4.to_string(), &nodes, &mut g);
+
+            let col_num = get_col_num(&String::from(f1), &mut col_nums);
+            let col_num_rel = get_col_num(&String::from(f4), &mut col_nums);
+            // x_triplets.push((eq_num, col_num, 1 as f64));
+            // x_triplets.push((eq_num, col_num_rel, -1 as f64));
+            // y_triplets.push((eq_num, col_num, 1 as f64));
+            // y_triplets.push((eq_num, col_num_rel, -1 as f64));
+
+
+            x_triplets.push(Triplet::new(eq_num, col_num, 1 as f64));
+            x_triplets.push(Triplet::new(eq_num, col_num_rel, -1 as f64));
+            y_triplets.push(Triplet::new(eq_num, col_num, 1 as f64));
+            y_triplets.push(Triplet::new(eq_num, col_num_rel, -1 as f64));
+
+            x_b.push((eq_num, f2 as f64));
+            y_b.push((eq_num, f3 as f64));
+            eq_num += 1;
+
         }
         else if let Some(btws) = betweens_re.captures(&line) {
             println!("{:?} {:?}", line, btws);
@@ -59,31 +95,36 @@ fn main() {
             add_node(&f3.to_string(), &mut nodes, &mut g);
             add_edge(&f1.to_string(), &f2.to_string(), &nodes, &mut g);
             add_edge(&f1.to_string(), &f3.to_string(), &nodes, &mut g);
+
+            let col_num = get_col_num(&String::from(f1), &mut col_nums);
+            let col_num_rel1 = get_col_num(&String::from(f2), &mut col_nums);
+            let col_num_rel2 = get_col_num(&String::from(f3), &mut col_nums);
+            // x_triplets.push((eq_num, col_num, 1 as f64));
+            // x_triplets.push((eq_num, col_num_rel1, -0.5 as f64));
+            // x_triplets.push((eq_num, col_num_rel2, -0.5 as f64));
+            // y_triplets.push((eq_num, col_num, 1 as f64));
+            // y_triplets.push((eq_num, col_num_rel1, -0.5 as f64));
+            // y_triplets.push((eq_num, col_num_rel2, -0.5 as f64));
+
+
+            x_triplets.push(Triplet::new(eq_num, col_num, 1 as f64));
+            x_triplets.push(Triplet::new(eq_num, col_num_rel1, -0.5 as f64));
+            x_triplets.push(Triplet::new(eq_num, col_num_rel2, -0.5 as f64));
+            y_triplets.push(Triplet::new(eq_num, col_num, 1 as f64));
+            y_triplets.push(Triplet::new(eq_num, col_num_rel1, -0.5 as f64));
+            y_triplets.push(Triplet::new(eq_num, col_num_rel2, -0.5 as f64));
+
+
+            x_b.push((eq_num, 0 as f64));
+            y_b.push((eq_num, 0 as f64));
+            eq_num += 1;
+
         } else {
             println!("Couldn't match");
         }
     }
 
 
-    println!("coords");
-    // for coord in coords {
-    //     println!("{:?}", coord);
-    // }
-
-    // println!("rels");
-    // for rel in relatives {
-    //     println!("{:?}", rel);
-    // }
-
-    // println!("betweens");
-    // for bet in betweens {
-    //     println!("{:?}", bet);
-    // }
-
-    // println!("edges");
-    // for edge in edges {
-    //     println!("{:?}", edge);
-    // }
 
     let res = dijkstra(&g, *nodes.get("SHOVEL").unwrap(), None, |_| 1);
     println!("dijkstra: {:?}", res);
@@ -124,21 +165,34 @@ fn main() {
     let shovel = coords.get(&String::from("SHOVEL")).unwrap();
     println!("{:?}", shovel);
 
-    let mut sorted_coords: Vec<_> = coords.iter().collect();
-    sorted_coords.sort_by(|a, b| b.1.1.cmp(&a.1.1));
-    
+    println!("x_triplets");
+    println!("{:?}", x_triplets);
+    println!("x_b");
+    println!("{:?}", x_b);
 
-    for c in sorted_coords {
-        println!("{:?},{:?},{:?}", c.0, c.1.0, c.1.1);
-    }
+    let m = x_triplets.len();
+    let n = col_nums.len();
 
-    for n in nodes {
-        if !coords.contains_key(&n.0) {
-            println!("missing {:?}", n.0);
-        }
-    }
+    println!("num_eqs:{},  num_cols: {}", x_triplets.len(), col_nums.len());
 
+    let mut triplets: &[Triplet<usize, usize, f64>]  = x_triplets.as_slice().try_into().unwrap();
 
+    let Ax = SparseColMat::<usize, f64>::try_new_from_triplets(m, n, triplets
+    );
+
+    let Ax = match Ax {
+        Ok(Ax) => Ax,
+        Err(err) => match err {
+            CreationError::Generic(err) => {
+                panic!("some of the provided indices were invalid.")
+            },
+            CreationError::OutOfBounds { row, col } => {
+                panic!("some of the provided indices were invalid.")
+            }
+        },
+    };
+
+    println!("{:?}", Ax);
 
 }
 
@@ -157,4 +211,18 @@ fn add_edge(n1: &String, n2: &String, nodes: &HashMap<String, NodeIndex>, g: &mu
     println!("adding edge: {n1} {:?} {n2} {:?}", i1, i2);
 
     g.add_edge(*i1, *i2, ());
+}
+
+
+fn get_col_num(col_name: &String, col_nums: &mut HashMap<String, i32>) -> usize {
+    let ind = match col_nums.get(col_name) {
+        Some(col_index) => *col_index,
+        None => {
+            let i = col_nums.len();
+            col_nums.insert(String::from(col_name), i as i32);
+            i as i32
+
+        }
+    };
+    return ind as usize;
 }
