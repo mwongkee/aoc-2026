@@ -4,6 +4,8 @@ use std::collections::HashMap;
 use regex::Regex;
 use petgraph::algo::dijkstra;
 use faer::sparse::*;
+use faer::Side;
+use faer::prelude::*;
 
 fn main() {
 
@@ -19,8 +21,10 @@ fn main() {
     let mut x_triplets: Vec<Triplet<usize, usize, f64>> = Vec::new();
     // let mut y_triplets: Vec<(i32, i32, f64)> = Vec::new();
     let mut y_triplets: Vec<Triplet<usize, usize, f64>> = Vec::new();
-    let mut x_b: Vec<(usize, f64)> = Vec::new();
-    let mut y_b: Vec<(usize, f64)> = Vec::new();
+    // let mut x_b: Vec<(usize, f64)> = Vec::new();
+    // let mut y_b: Vec<(usize, f64)> = Vec::new();
+    let mut x_b: Vec<f64> = Vec::new();
+    let mut y_b: Vec<f64> = Vec::new();
     let mut col_nums: HashMap<String, i32> = HashMap::new();
 
     g.add_node(());
@@ -30,6 +34,7 @@ fn main() {
     let relatives_re = Regex::new(r"([A-Z]*) is ([-+]\d+),([-+]\d+) from ([A-Z]*)").unwrap();
     let betweens_re = Regex::new(r"([A-Z]*) is between ([A-Z]*) and ([A-Z]*)").unwrap();
 
+    // let content_str = fs::read_to_string("/home/mattw/local_wsl_github_code/aoc-2026/aoc/inputs/7a.txt")
     let content_str = fs::read_to_string("/home/mattw/local_wsl_github_code/aoc-2026/aoc/inputs/7a.txt")
     .expect("Need contents");
     let lines: Vec<String> = content_str.lines().map(String::from).collect();
@@ -47,8 +52,8 @@ fn main() {
             let col_num = get_col_num(&String::from(f1), &mut col_nums);
             x_triplets.push(Triplet::new(eq_num, col_num, 1 as f64));
             y_triplets.push(Triplet::new(eq_num, col_num, 1 as f64));
-            x_b.push((eq_num, f2 as f64));
-            y_b.push((eq_num, f3 as f64));
+            x_b.push(f2 as f64);
+            y_b.push(f3 as f64);
             eq_num += 1;
 
         }
@@ -77,8 +82,8 @@ fn main() {
             y_triplets.push(Triplet::new(eq_num, col_num, 1 as f64));
             y_triplets.push(Triplet::new(eq_num, col_num_rel, -1 as f64));
 
-            x_b.push((eq_num, f2 as f64));
-            y_b.push((eq_num, f3 as f64));
+            x_b.push(f2 as f64);
+            y_b.push(f3 as f64);
             eq_num += 1;
 
         }
@@ -115,8 +120,8 @@ fn main() {
             y_triplets.push(Triplet::new(eq_num, col_num_rel2, -0.5 as f64));
 
 
-            x_b.push((eq_num, 0 as f64));
-            y_b.push((eq_num, 0 as f64));
+            x_b.push(0 as f64);
+            y_b.push(0 as f64);
             eq_num += 1;
 
         } else {
@@ -170,14 +175,15 @@ fn main() {
     println!("x_b");
     println!("{:?}", x_b);
 
-    let m = x_triplets.len();
+    let m = eq_num;
     let n = col_nums.len();
 
     println!("num_eqs:{},  num_cols: {}", x_triplets.len(), col_nums.len());
 
-    let mut triplets: &[Triplet<usize, usize, f64>]  = x_triplets.as_slice().try_into().unwrap();
+    let mut triplets_x: &[Triplet<usize, usize, f64>]  = x_triplets.as_slice().try_into().unwrap();
+    let mut triplets_y: &[Triplet<usize, usize, f64>]  = y_triplets.as_slice().try_into().unwrap();
 
-    let Ax = SparseColMat::<usize, f64>::try_new_from_triplets(m, n, triplets
+    let Ax = SparseColMat::<usize, f64>::try_new_from_triplets(m, n, triplets_x
     );
 
     let Ax = match Ax {
@@ -191,8 +197,51 @@ fn main() {
             }
         },
     };
+    let Ay = SparseColMat::<usize, f64>::try_new_from_triplets(m, n, triplets_y
+    );
 
-    println!("{:?}", Ax);
+    let Ay = match Ay {
+        Ok(Ay) => Ay,
+        Err(err) => match err {
+            CreationError::Generic(err) => {
+                panic!("some of the provided indices were invalid.")
+            },
+            CreationError::OutOfBounds { row, col } => {
+                panic!("some of the provided indices were invalid.")
+            }
+        },
+    };
+
+    let bx: ColRef<'_, f64> = ColRef::from_slice(&x_b);
+    let by: ColRef<'_, f64> = ColRef::from_slice(&y_b);
+
+
+    let dense_x: Mat<f64> = Ax.to_dense();
+    let dense_y: Mat<f64> = Ay.to_dense();
+
+    println!("{:?}", dense_x.shape());
+    println!("{:?}", eq_num);
+    println!("num_triplets:{:?}", x_triplets.len());
+    println!("num_cols:{:?}", col_nums.len());
+
+    let svd_x = dense_x.svd().expect("SVD failed");
+    let pinv_x = svd_x.pseudoinverse();
+    let x = &pinv_x * &bx; 
+
+
+    let svd_y = dense_y.svd().expect("SVD failed");
+    let pinv_y = svd_y.pseudoinverse();
+    let y = &pinv_y * &by; 
+
+    // let check = &dense_x * &x;
+    // println!("Verification A * x\n{:?}", check);
+
+    let col_num = get_col_num(&String::from("X"), &mut col_nums);
+
+    println!("x:{:?}  y:{:?}", x[col_num], y[col_num]);
+
+    // let x = qr.solve(&bx);
+    // println!("{:?}", x)
 
 }
 
@@ -226,3 +275,57 @@ fn get_col_num(col_name: &String, col_nums: &mut HashMap<String, i32>) -> usize 
     };
     return ind as usize;
 }
+
+//     let bx: ColRef<'_, f64> = ColRef::from_slice(&x_b);
+
+//     println!("{:?}", bx.shape());
+
+//     let dense_x: Mat<f64> = Ax.to_dense();
+
+//     println!("{:?}", dense_x.shape());
+//     println!("{:?}", eq_num);
+//     println!("num_triplets:{:?}", x_triplets.len());
+//     println!("num_cols:{:?}", col_nums.len());
+
+//     let svd = dense_x.svd().expect("SVD failed");
+//     let pinv = svd.pseudoinverse();
+//     let x = &pinv * &bx; 
+
+//     let check = &dense_x * &x;
+//     println!("Verification A * x\n{:?}", check);
+
+//     // let x = qr.solve(&bx);
+//     // println!("{:?}", x)
+
+// }
+
+// fn add_node(node_name: &String, nodes: &mut HashMap<String, NodeIndex>, g: &mut Graph<(), ()>) -> () {
+//     if !nodes.contains_key(node_name) {
+//         let res = g.add_node(());
+//         nodes.insert(String::from(node_name), res);
+
+//     }
+// }
+
+
+// fn add_edge(n1: &String, n2: &String, nodes: &HashMap<String, NodeIndex>, g: &mut Graph<(), ()>) -> () {
+//     let i1 = nodes.get(n1).unwrap();
+//     let i2 = nodes.get(n2).unwrap();
+//     println!("adding edge: {n1} {:?} {n2} {:?}", i1, i2);
+
+//     g.add_edge(*i1, *i2, ());
+// }
+
+
+// fn get_col_num(col_name: &String, col_nums: &mut HashMap<String, i32>) -> usize {
+//     let ind = match col_nums.get(col_name) {
+//         Some(col_index) => *col_index,
+//         None => {
+//             let i = col_nums.len();
+//             col_nums.insert(String::from(col_name), i as i32);
+//             i as i32
+
+//         }
+//     };
+//     return ind as usize;
+// }
