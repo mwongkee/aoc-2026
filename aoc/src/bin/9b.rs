@@ -1,7 +1,8 @@
 use std::{collections::HashSet, fs, os::fd::IntoRawFd};
-use petgraph::{Undirected, graph::{Graph, NodeIndex, UnGraph}};
+use petgraph::{Undirected, graph::{Graph, NodeIndex, EdgeIndex, UnGraph}, visit::EdgeRef};
 use std::collections::HashMap;
 use regex::Regex;
+use petgraph::algo::connected_components;
 
 fn main() {
 
@@ -57,6 +58,131 @@ fn main() {
 
     }
     println!("cost:{cost}");
+
+
+    let mut g = UnGraph::<(), (i32)>::default();
+    for i in 0..(nrows*ncols) {
+        g.add_node(());
+    }
+
+    let mut gaps = 0;
+
+    for i in 0..nrows {
+        for j in 0..ncols {
+            println!("print {i} {j}");
+            let value = *traces.get(&(i, j)).unwrap();
+
+            if value == '#' {
+                gaps += 1;
+            }
+
+            if value == 'F' {
+                println!("right, down");
+                g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from((i*ncols + j + 1) as u32), 2);
+                g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from(((i+1)*ncols + j) as u32), 2);
+            } else if value == 'L' {
+                println!("right, up");
+                g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from((i*ncols + j + 1) as u32), 2);
+                g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from(((i-1)*ncols + j) as u32), 2);
+            } else if value == '7' {
+                println!("left, down");
+                g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from((i*ncols + j - 1) as u32), 2);
+                g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from(((i+1)*ncols + j) as u32), 2);
+            } else if value == 'J' {
+                println!("left, up");
+                g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from((i*ncols + j - 1) as u32), 2);
+                g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from(((i-1)*ncols + j) as u32), 2);
+            } else if value == '-' {
+                println!("left, right");
+                g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from((i*ncols + j - 1) as u32), 2);
+                g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from((i*ncols + j + 1) as u32), 2);
+            } else if value == '|' {
+                println!("up, down");
+                g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from(((i+1)*ncols + j) as u32), 2);
+                g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from(((i-1)*ncols + j) as u32), 2);
+            } else if value == '.' {
+                let above = if i == 0 { '#' } else { *traces.get(&(i-1, j)).unwrap() };
+                let below = if i == (nrows - 1) { '#' } else { *traces.get(&(i+1, j)).unwrap() };
+                let left = if j == 0 { '#' } else { *traces.get(&(i, j-1)).unwrap() };
+                let right = if j == (ncols - 1) { '#' } else { *traces.get(&(i, j+1)).unwrap() };
+
+                if above == '.' || above == 'F' || above == '7' || above == '|' {
+                    let weight = if above == '.' { 1 } else { 2 };
+                    g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from(((i-1)*ncols + j) as u32), weight);
+                }
+                if below == '.' || below == 'J' || below == 'L' || below == '|' {
+                    let weight = if below == '.' { 1 } else { 2 };
+                    g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from(((i+1)*ncols + j) as u32), weight);
+                }
+                if left == '.' || left == 'L' || left == 'F' || left == '-' {
+                    let weight = if left == '.' { 1 } else { 2 };
+                    g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from((i*ncols + (j-1)) as u32), weight);
+                }
+                if right == '.' || right == '7' || right == 'J' || right == '-' {
+                    let weight = if right == '.' { 1 } else { 2 };
+                    g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from((i*ncols + (j+1)) as u32), weight);
+                }
+            }
+        }
+    }
+    println!("{:?}", g);
+
+    let target_cc = 1 + gaps;
+
+    for sn in 0..2 {
+
+        let mut to_remove: Vec<EdgeIndex> = Vec::new();
+
+        for idx in g.node_indices() {
+            // println!("idx:{:?}", idx);
+            let edges: Vec<_> = g.edges(idx).collect();
+            let n_edges = edges.len();
+
+            println!("n_edge = {n_edges}");
+            if n_edges > 2 {
+                // println!("{:?}", edges);
+                for edge in edges {
+                    // println!("edgexx {:?}: {:?}->{:?} weight {:?}", edge.id(), edge.source(), edge.target(), edge.weight());
+                    if *edge.weight() == 1 {
+                        let mut g2 = g.clone();
+                        g2[edge.id()] = 3;
+                        let edges1: Vec<_> = g.edges(idx).collect();
+                        let edges2: Vec<_> = g2.edges(idx).collect();
+
+
+                        // println!("edges1 {:?}", edges1);
+                        // println!("edges2 {:?}", edges2);
+
+                        prune_edges(&mut g2);
+                        if connected_components(&g2) > target_cc {
+                            println!("connecting {:?} {:?}->{:?} would break up circuit", edge.id(), edge.source(), edge.target());
+                            to_remove.push(edge.id());
+                        }
+                    }
+                }
+            }
+        }        
+
+        if to_remove.len() == 0 {
+            println!("done");
+            break;
+        }
+
+        for rem in to_remove {
+            g.remove_edge(rem);
+        }
+
+        let cc = connected_components(&g);
+        if cc > target_cc {
+            break;
+        }
+
+        println!("CC = {cc}");
+
+         
+    }
+
+
 }
 
 fn sweep(nrows: usize, ncols: usize, traces: &mut HashMap<(usize, usize), char>) -> i32 {
@@ -176,5 +302,30 @@ fn sweep(nrows: usize, ncols: usize, traces: &mut HashMap<(usize, usize), char>)
     return updates;
 }
 
-//5318511926
-//5318511926
+
+fn prune_edges(g: &mut Graph<(), i32, Undirected>) {
+    let mut to_remove: Vec<EdgeIndex> = Vec::new();
+    for idx in g.node_indices() {
+        let edges: Vec<_> = g.edges(idx).collect();
+        let n_edges = edges.len();
+        if n_edges > 2 {
+
+            let w2: Vec<_> = edges.iter().filter(|x| *x.weight() > 1).collect();
+            if w2.len() == 2 {
+                for edge in edges {
+                    // println!("edge {:?}: {:?}->{:?} weight {:?}", edge.id(), edge.source(), edge.target(), edge.weight());
+                    if *edge.weight() == 1 {
+                        to_remove.push(edge.id());
+                    }
+
+                }
+            }
+        }
+    }
+
+    println!("pruning:{:?}", to_remove);
+
+    for e in to_remove {
+        g.remove_edge(e);
+    }
+}
