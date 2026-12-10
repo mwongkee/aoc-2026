@@ -7,7 +7,7 @@ use petgraph::algo::connected_components;
 fn main() {
 
 
-    let content_str = fs::read_to_string("/home/mattw/local_wsl_github_code/aoc-2026/aoc/inputs/9b_test.txt")
+    let content_str = fs::read_to_string("/home/mattw/local_wsl_github_code/aoc-2026/aoc/inputs/9b.txt")
     .expect("Need contents");
     let lines: Vec<String> = content_str.lines().map(String::from).collect();
     let nrows = lines.len();
@@ -24,14 +24,14 @@ fn main() {
         }
     }
 
-    print_traces(nrows, ncols, &traces);
+    // print_traces(nrows, ncols, &traces);
 
     multi_sweep(nrows, ncols, &mut traces);
 
-    print_traces(nrows, ncols, &traces);
+    // print_traces(nrows, ncols, &traces);
 
     let cost = trace2cost(&traces, nrows, ncols);
-    // println!("cost:{cost}");
+    println!("cost:{cost}");
 
     let mut gaps = 0;
 
@@ -50,9 +50,53 @@ fn main() {
 
     let target_cc = 1 + gaps;
 
-    for sn in 0..1000 {
+    for sn in 0..1000000 {
 
-        let mut to_remove: Vec<EdgeIndex> = Vec::new();
+        let to_remove = cc_prune(&g, target_cc );
+
+        if to_remove.len() == 0 {
+            println!("done");
+            break;
+        }
+
+        for rem in to_remove {
+            let before = g.edge_count();
+            g.remove_edge(rem);
+            let after = g.edge_count();
+            // println!("edges {:?}->{:?}", before, after);
+        }
+
+        let cc = connected_components(&g);
+        // if cc > target_cc {
+        //     println!("broken");
+        //     break;
+        // }
+        println!("edges1 {:?}", g.edge_count());
+
+        let mut t2  = graph2traces(nrows, ncols, &g);
+        // print_traces(nrows, ncols,  &t2);
+        multi_sweep(nrows, ncols, &mut t2);
+        // print_traces(nrows, ncols,  &t2);
+        let gnew = trace2graph(&t2, nrows, ncols);
+        if gnew.edge_count() < g.edge_count() {
+            g = gnew;
+        }
+        println!("edges2 {:?}", g.edge_count());
+
+        if done(&t2) { break }
+    }
+
+    let cost = trace2cost(&traces, nrows, ncols);   
+    println!("cost:{cost}");
+    print_traces(nrows, ncols, &traces);
+
+
+}
+
+// 7948364570
+
+fn cc_prune(g: &Graph<(), i32, Undirected>, target_cc: usize ) -> Vec<EdgeIndex> {
+    let mut to_remove: Vec<EdgeIndex> = Vec::new();
 
         for idx in g.node_indices() {
             let edges: Vec<_> = g.edges(idx).collect();
@@ -65,46 +109,28 @@ fn main() {
                     // println!("edgexx {:?}: {:?}->{:?} weight {:?}", edge.id(), edge.source(), edge.target(), edge.weight());
                     if *edge.weight() == 1 {
                         let mut g2 = g.clone();
-                        g2[edge.id()] = 3;
-                        let edges1: Vec<_> = g.edges(idx).collect();
-                        let edges2: Vec<_> = g2.edges(idx).collect();
-
-
-                        // println!("edges1 {:?}", edges1);
-                        // println!("edges2 {:?}", edges2);
+                        g2[edge.id()] = 2;
 
                         prune_edges(&mut g2);
                         if connected_components(&g2) > target_cc {
                             println!("connecting {:?} {:?}->{:?} would break up circuit", edge.id(), edge.source(), edge.target());
                             to_remove.push(edge.id());
+                            return to_remove
                         }
                     }
                 }
             }
-        }        
-
-        if to_remove.len() == 0 {
-            println!("done");
-            break;
         }
+        return to_remove
+}
 
-        for rem in to_remove {
-            g.remove_edge(rem);
-        }
 
-        let cc = connected_components(&g);
-        if cc > target_cc {
-            break;
-        }
+fn done(traces: &HashMap<(usize, usize), char>) -> bool {
+    for (_, v) in traces {
+        if *v == '.' { return false }
 
-        let mut t2  = graph2traces(nrows, ncols, &g);
-        print_traces(nrows, ncols,  &t2);
-        multi_sweep(nrows, ncols, &mut t2);
-        print_traces(nrows, ncols,  &t2);
-        g = trace2graph(&t2, nrows, ncols)
     }
-
-
+    return true
 }
 
 fn trace2cost(traces: &HashMap<(usize, usize), char>, nrows:usize, ncols: usize) -> usize {
@@ -142,6 +168,8 @@ fn trace2graph(traces: &HashMap<(usize, usize), char>, nrows: usize, ncols: usiz
 
     let mut gaps = 0;
 
+    // print_traces(nrows, ncols, traces);
+
     for i in 0..nrows {
         for j in 0..ncols {
             // println!("print {i} {j}");
@@ -153,6 +181,7 @@ fn trace2graph(traces: &HashMap<(usize, usize), char>, nrows: usize, ncols: usiz
 
             if value == 'F' {
                 // println!("right, down");
+                // println!("{i}, {j}, {nrows} {ncols} {:?} {:?} {:?}", i+ncols + j, i*ncols + j + 1, g.node_count());
                 g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from((i*ncols + j + 1) as u32), 2);
                 g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from(((i+1)*ncols + j) as u32), 2);
             } else if value == 'L' {
