@@ -15,7 +15,7 @@ fn main() {
 
     let mut traces: HashMap<(usize, usize), char> = HashMap::new();
 
-    println!("{:?}", lines);
+    // println!("{:?}", lines);
     println!("{nrows}x{ncols}");
 
     for (i, row) in lines.iter().enumerate() {
@@ -24,21 +24,20 @@ fn main() {
         }
     }
 
-    for n_sweeps in 0..10000 {
-        let updates = sweep(nrows, ncols, &mut traces);
-        println!("{n_sweeps}->{updates}");
-        if updates == 0 { break }
+    print_traces(nrows, ncols, &traces);
 
-    }
+    multi_sweep(nrows, ncols, &mut traces);
+
+    print_traces(nrows, ncols, &traces);
 
     let cost = trace2cost(&traces, nrows, ncols);
-    println!("cost:{cost}");
+    // println!("cost:{cost}");
 
     let mut gaps = 0;
 
     for i in 0..nrows {
         for j in 0..ncols {
-            println!("print {i} {j}");
+            // println!("print {i} {j}");
             let value = *traces.get(&(i, j)).unwrap();
 
             if value == '#' {
@@ -51,16 +50,15 @@ fn main() {
 
     let target_cc = 1 + gaps;
 
-    for sn in 0..2 {
+    for sn in 0..1000 {
 
         let mut to_remove: Vec<EdgeIndex> = Vec::new();
 
         for idx in g.node_indices() {
-            // println!("idx:{:?}", idx);
             let edges: Vec<_> = g.edges(idx).collect();
             let n_edges = edges.len();
 
-            println!("n_edge = {n_edges}");
+            // println!("n_edge = {n_edges}");
             if n_edges > 2 {
                 // println!("{:?}", edges);
                 for edge in edges {
@@ -99,11 +97,11 @@ fn main() {
             break;
         }
 
-        graph2traces(nrows, ncols, &g);
-
-        // println!("CC = {cc}");
-
-         
+        let mut t2  = graph2traces(nrows, ncols, &g);
+        print_traces(nrows, ncols,  &t2);
+        multi_sweep(nrows, ncols, &mut t2);
+        print_traces(nrows, ncols,  &t2);
+        g = trace2graph(&t2, nrows, ncols)
     }
 
 
@@ -146,7 +144,7 @@ fn trace2graph(traces: &HashMap<(usize, usize), char>, nrows: usize, ncols: usiz
 
     for i in 0..nrows {
         for j in 0..ncols {
-            println!("print {i} {j}");
+            // println!("print {i} {j}");
             let value = *traces.get(&(i, j)).unwrap();
 
             if value == '#' {
@@ -154,27 +152,27 @@ fn trace2graph(traces: &HashMap<(usize, usize), char>, nrows: usize, ncols: usiz
             }
 
             if value == 'F' {
-                println!("right, down");
+                // println!("right, down");
                 g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from((i*ncols + j + 1) as u32), 2);
                 g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from(((i+1)*ncols + j) as u32), 2);
             } else if value == 'L' {
-                println!("right, up");
+                // println!("right, up");
                 g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from((i*ncols + j + 1) as u32), 2);
                 g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from(((i-1)*ncols + j) as u32), 2);
             } else if value == '7' {
-                println!("left, down");
+                // println!("left, down");
                 g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from((i*ncols + j - 1) as u32), 2);
                 g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from(((i+1)*ncols + j) as u32), 2);
             } else if value == 'J' {
-                println!("left, up");
+                // println!("left, up");
                 g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from((i*ncols + j - 1) as u32), 2);
                 g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from(((i-1)*ncols + j) as u32), 2);
             } else if value == '-' {
-                println!("left, right");
+                // println!("left, right");
                 g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from((i*ncols + j - 1) as u32), 2);
                 g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from((i*ncols + j + 1) as u32), 2);
             } else if value == '|' {
-                println!("up, down");
+                // println!("up, down");
                 g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from(((i+1)*ncols + j) as u32), 2);
                 g.update_edge(NodeIndex::from((i*ncols + j) as u32), NodeIndex::from(((i-1)*ncols + j) as u32), 2);
             } else if value == '.' {
@@ -202,47 +200,42 @@ fn trace2graph(traces: &HashMap<(usize, usize), char>, nrows: usize, ncols: usiz
             }
         }
     }
-    println!("{:?}", g);
+    // println!("{:?}", g);
     return g
+}
+
+fn print_traces(nrows: usize, ncols: usize, traces: &HashMap<(usize, usize), char>)  {
+    for i in 0..nrows {
+        let mut line: Vec<char> = Vec::new();
+        for j in 0..ncols {
+            line.push(*traces.get(&(i, j)).unwrap());
+        }
+        println!("{:?}", line);
+    }
+}
+
+
+fn multi_sweep(nrows: usize, ncols: usize, traces: &mut HashMap<(usize, usize), char>) -> i32 {
+    let mut updates = 0;
+    println!("sweeping");
+    for n_sweeps in 0..10000 {
+        let u = sweep(nrows, ncols, traces);
+        updates += u;
+        println!("{n_sweeps}->{updates}");
+        if u == 0 { break }
+    }
+    return updates
 }
 
 fn sweep(nrows: usize, ncols: usize, traces: &mut HashMap<(usize, usize), char>) -> i32 {
     let mut updates = 0;
 
-    println!("{:?}", traces);
+    // println!("{:?}", traces);
 
     for i in 0..nrows {
         for j in 0..ncols {
-            println!("{i} {j}");
+            // println!("{i} {j}");
             if *(traces.get(&(i, j)).unwrap()) != '.' { continue }; 
-
-
-            let above = if i == 0  { 
-                '#' 
-            } else { 
-                 *traces.get(&(i-1, j)).unwrap()
-            };
-
-
-            let below = if i == (nrows - 1)  { 
-                '#' 
-            } else { 
-                 *traces.get(&(i+1, j)).unwrap()
-            };
-
-
-            let left = if j == 0  { 
-                '#' 
-            } else { 
-                 *traces.get(&(i, j-1)).unwrap()
-            };
-
-
-            let right = if j == (ncols - 1)  { 
-                '#' 
-            } else { 
-                 *traces.get(&(i, j+1)).unwrap()
-            };
 
             let up_possible = if i == 0  { 
                 false 
@@ -344,7 +337,7 @@ fn prune_edges(g: &mut Graph<(), i32, Undirected>) {
         }
     }
 
-    println!("pruning:{:?}", to_remove);
+    // println!("pruning:{:?}", to_remove);
 
     for e in to_remove {
         g.remove_edge(e);
@@ -361,11 +354,11 @@ fn idx2rowcol(idx: NodeIndex, nrows: usize, ncols: usize) -> (usize, usize) {
 fn edge2dir(edge: EdgeReference<'_, i32>, nrows: usize, ncols: usize) -> char {
     let source = idx2rowcol(edge.source(), nrows, ncols);
     let target = idx2rowcol(edge.target(), nrows, ncols);
-    println!("source:{:?} target:{:?}", source, target);
+    // println!("source:{:?} target:{:?}", source, target);
 
     let dy = (target.0 as i32) - (source.0 as i32);
     let dx = (target.1 as i32) - (source.1 as i32);
-    println!("dx:{dx} dy:{dy}");
+    // println!("dx:{dx} dy:{dy}");
 
     let dir = if dx == 1 {
         'R'
@@ -390,11 +383,11 @@ fn edges2char(edges: Vec<EdgeReference<'_, i32>>, nrows: usize, ncols: usize) ->
         return '.'
     } else if n_edges == 2 {
         let mut edge_dirs: HashSet<char> = HashSet::new();
-        println!("{:?}", edges[0]);
-        println!("{:?}", edges[1]);
+        // println!("{:?}", edges[0]);
+        // println!("{:?}", edges[1]);
         edge_dirs.insert(edge2dir(edges[0], nrows, ncols));
         edge_dirs.insert(edge2dir(edges[1], nrows, ncols));
-        println!("edge dirs {:?}", edge_dirs);
+        // println!("edge dirs {:?}", edge_dirs);
         
         let node_char = if edge_dirs.contains(&'L') && edge_dirs.contains(&'R') {
             '-'
@@ -409,26 +402,24 @@ fn edges2char(edges: Vec<EdgeReference<'_, i32>>, nrows: usize, ncols: usize) ->
         } else if edge_dirs.contains(&'L') && edge_dirs.contains(&'U') {
             'J'
         } else {
-            '?'
+            '.'
         };
         return node_char
     } else {
-        return '?'
+        return '.'
     }
     
 }
 
-fn graph2traces(nrows: usize, ncols: usize, g: &Graph<(), i32, Undirected>)  {
+fn graph2traces(nrows: usize, ncols: usize, g: &Graph<(), i32, Undirected>) -> HashMap<(usize, usize), char> {
+    let mut traces: HashMap<(usize, usize), char> = HashMap::new();
     println!("graph2traces");
     for idx in g.node_indices() {
 
-        println!("idx:{:?}", idx2rowcol(idx, nrows, ncols));
+        // println!("idx:{:?}", idx2rowcol(idx, nrows, ncols));
+        let row_col = idx2rowcol(idx, nrows, ncols);
         let edges: Vec<_> = g.edges(idx).collect();
-        println!("{:?}", edges.len());
-        // for edge in edges {
-        //     println!("{:?}->{:?} {:?}", idx2rowcol(edge.source(), nrows, ncols), idx2rowcol(edge.target(), nrows, ncols), edge2dir(edge, nrows, ncols));
-        // }
-        println!("char:{:?}", edges2char(edges, nrows, ncols));
+        traces.insert(row_col, edges2char(edges, nrows, ncols));
     }
-
+    return traces
 }
