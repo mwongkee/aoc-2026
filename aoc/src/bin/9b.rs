@@ -31,6 +31,85 @@ fn main() {
 
     }
 
+    let cost = trace2cost(&traces, nrows, ncols);
+    println!("cost:{cost}");
+
+    let mut gaps = 0;
+
+    for i in 0..nrows {
+        for j in 0..ncols {
+            println!("print {i} {j}");
+            let value = *traces.get(&(i, j)).unwrap();
+
+            if value == '#' {
+                gaps += 1;
+            }
+        }
+    }
+    
+    let mut g: Graph<(), i32, Undirected> = trace2graph(&traces, nrows, ncols);
+
+    let target_cc = 1 + gaps;
+
+    for sn in 0..2 {
+
+        let mut to_remove: Vec<EdgeIndex> = Vec::new();
+
+        for idx in g.node_indices() {
+            // println!("idx:{:?}", idx);
+            let edges: Vec<_> = g.edges(idx).collect();
+            let n_edges = edges.len();
+
+            println!("n_edge = {n_edges}");
+            if n_edges > 2 {
+                // println!("{:?}", edges);
+                for edge in edges {
+                    // println!("edgexx {:?}: {:?}->{:?} weight {:?}", edge.id(), edge.source(), edge.target(), edge.weight());
+                    if *edge.weight() == 1 {
+                        let mut g2 = g.clone();
+                        g2[edge.id()] = 3;
+                        let edges1: Vec<_> = g.edges(idx).collect();
+                        let edges2: Vec<_> = g2.edges(idx).collect();
+
+
+                        // println!("edges1 {:?}", edges1);
+                        // println!("edges2 {:?}", edges2);
+
+                        prune_edges(&mut g2);
+                        if connected_components(&g2) > target_cc {
+                            println!("connecting {:?} {:?}->{:?} would break up circuit", edge.id(), edge.source(), edge.target());
+                            to_remove.push(edge.id());
+                        }
+                    }
+                }
+            }
+        }        
+
+        if to_remove.len() == 0 {
+            println!("done");
+            break;
+        }
+
+        for rem in to_remove {
+            g.remove_edge(rem);
+        }
+
+        let cc = connected_components(&g);
+        if cc > target_cc {
+            break;
+        }
+
+        graph2traces(nrows, ncols, &g);
+
+        // println!("CC = {cc}");
+
+         
+    }
+
+
+}
+
+fn trace2cost(traces: &HashMap<(usize, usize), char>, nrows:usize, ncols: usize) -> usize {
     let mut cost = 0;
 
     for i in 0..nrows {
@@ -52,14 +131,12 @@ fn main() {
             } else if val == 'J' {
                 cost += 13 * (1 + i + 1000 * j);
             }
-
         }
-        println!("{:?}", row);
-
     }
-    println!("cost:{cost}");
+    return cost
+}
 
-
+fn trace2graph(traces: &HashMap<(usize, usize), char>, nrows: usize, ncols: usize) -> Graph<(), i32, Undirected>{
     let mut g = UnGraph::<(), (i32)>::default();
     for i in 0..(nrows*ncols) {
         g.add_node(());
@@ -126,65 +203,7 @@ fn main() {
         }
     }
     println!("{:?}", g);
-
-    let target_cc = 1 + gaps;
-
-    for sn in 0..2 {
-
-        let mut to_remove: Vec<EdgeIndex> = Vec::new();
-
-        for idx in g.node_indices() {
-            // println!("idx:{:?}", idx);
-            let edges: Vec<_> = g.edges(idx).collect();
-            let n_edges = edges.len();
-
-            println!("n_edge = {n_edges}");
-            if n_edges > 2 {
-                // println!("{:?}", edges);
-                for edge in edges {
-                    // println!("edgexx {:?}: {:?}->{:?} weight {:?}", edge.id(), edge.source(), edge.target(), edge.weight());
-                    if *edge.weight() == 1 {
-                        let mut g2 = g.clone();
-                        g2[edge.id()] = 3;
-                        let edges1: Vec<_> = g.edges(idx).collect();
-                        let edges2: Vec<_> = g2.edges(idx).collect();
-
-
-                        // println!("edges1 {:?}", edges1);
-                        // println!("edges2 {:?}", edges2);
-
-                        prune_edges(&mut g2);
-                        if connected_components(&g2) > target_cc {
-                            println!("connecting {:?} {:?}->{:?} would break up circuit", edge.id(), edge.source(), edge.target());
-                            to_remove.push(edge.id());
-                        }
-                    }
-                }
-            }
-        }        
-
-        if to_remove.len() == 0 {
-            println!("done");
-            break;
-        }
-
-        for rem in to_remove {
-            g.remove_edge(rem);
-        }
-
-        let cc = connected_components(&g);
-        if cc > target_cc {
-            break;
-        }
-
-        graph2traces(nrows, ncols, &g);
-
-        // println!("CC = {cc}");
-
-         
-    }
-
-
+    return g
 }
 
 fn sweep(nrows: usize, ncols: usize, traces: &mut HashMap<(usize, usize), char>) -> i32 {
@@ -413,52 +432,3 @@ fn graph2traces(nrows: usize, ncols: usize, g: &Graph<(), i32, Undirected>)  {
     }
 
 }
-// fn graph2traces(nrows: usize, ncols: usize, traces: &mut HashMap<(usize, usize), char>)  {
-// fn draw(g: &mut Graph<(), i32, Undirected>) {
-
-// // fn draw(nrows: usize, ncols: usize, traces: &mut HashMap<(usize, usize), char>)  {
-//     let mut traces: HashMap<(usize, usize), char> = HashMap::new();
-
-//     // populate traces
-
-//     for i in 0..num_rows {
-//         for j in 0..num_cols {
-    //     }
-
-    //     return '?'
-    // } else {
-    //     return '?'
-    // }
-    
-// }
-
-// fn graph2traces(nrows: usize, ncols: usize, g: &Graph<(), i32, Undirected>)  {
-//     println!("graph2traces");
-//     for idx in g.node_indices() {
-
-//         println!("idx:{:?}", idx2rowcol(idx, nrows, ncols));
-//         let edges: Vec<_> = g.edges(idx).collect();
-//         for edge in edges {
-//             println!("{:?}->{:?} {:?}", idx2rowcol(edge.source(), nrows, ncols), idx2rowcol(edge.target(), nrows, ncols), edge2dir(edge, nrows, ncols));
-
-//         }
-//     }
-
-// }
-// fn graph2traces(nrows: usize, ncols: usize, traces: &mut HashMap<(usize, usize), char>)  {
-// fn draw(g: &mut Graph<(), i32, Undirected>) {
-
-// // fn draw(nrows: usize, ncols: usize, traces: &mut HashMap<(usize, usize), char>)  {
-//     let mut traces: HashMap<(usize, usize), char> = HashMap::new();
-
-//     // populate traces
-
-//     for i in 0..num_rows {
-//         for j in 0..num_cols {
-//             let mut row: Vec<char> = Vec::new();
-//             let val = od
-
-//         }
-//     }
-
-// }
