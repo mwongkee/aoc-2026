@@ -51,6 +51,7 @@ fn main() {
     let target_cc = 1 + gaps;
 
     for sn in 0..1000000 {
+        println!("{sn}");
 
         let to_remove = cc_prune(&g, target_cc );
 
@@ -83,12 +84,17 @@ fn main() {
         }
         println!("edges2 {:?}", g.edge_count());
 
-        if done(&t2) { break }
+        if done(&t2) { 
+            println!("done1");
+            break }
     }
 
-    let cost = trace2cost(&traces, nrows, ncols);   
+    let mut t2  = graph2traces(nrows, ncols, &g);
+    let cost = trace2cost(&t2, nrows, ncols);   
     println!("cost:{cost}");
-    print_traces(nrows, ncols, &traces);
+    print_traces(nrows, ncols, &t2);
+    
+
 
 
 }
@@ -239,7 +245,9 @@ fn print_traces(nrows: usize, ncols: usize, traces: &HashMap<(usize, usize), cha
         for j in 0..ncols {
             line.push(*traces.get(&(i, j)).unwrap());
         }
-        println!("{:?}", line);
+
+        let str = line.iter().cloned().collect::<String>();
+        println!("{str}");
     }
 }
 
