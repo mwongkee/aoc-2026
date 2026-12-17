@@ -14,8 +14,99 @@ fn main () {
     for room_name in room_names.iter() {
         let room_map = rooms.get(&(*room_name, 1)).unwrap();
         let room_perms = reduce_room(room_map, ncols);
+        distance_map.insert((*room_name, 0), room_perms);
+    }
 
-        println!("Reduced {room_name} -> {:?}", room_perms);
+    for level in 1..=2 {
+        for room_name in room_names.iter() {
+            println!("{level} {room_name}");
+            let res = solve_room(*room_name, level, &rooms, ncols, &distance_map);
+            distance_map.insert((*room_name, level), res);
+        }
+    }
+}
+
+fn tile_subrooms(room_map: &HashMap<(usize, usize), char>, distance_map: &HashMap<(char, i32), HashMap<(usize, usize, usize, usize), i32>>, 
+     level: i32, ncols:usize) -> HashMap<(usize, usize, usize, usize), i32> {
+       let mut room_perms: HashMap<(usize, usize, usize, usize), i32> = HashMap::new();
+
+       println!("distance_map: {:?}", distance_map);
+
+        for i in 0..ncols {
+            for j in 0..ncols {
+                let sub_room = room_map.get(&(i, j)).unwrap();
+                println!("{i}, {j} {level}");
+                let sub_distance_map = distance_map.get(&(*sub_room, level - 1)).unwrap();
+                for (coords, dist) in sub_distance_map {
+                    let i1 = coords.0 + i*(ncols.pow(level as u32));
+                    let j1 = coords.1 + j*(ncols.pow(level as u32));
+                    let i2 = coords.2 + i*(ncols.pow(level as u32));
+                    let j2 = coords.3 + j*(ncols.pow(level as u32));
+
+                    room_perms.insert((i1, j1, i2, j2), *dist);
+                }
+            }
+        }
+        return room_perms
+}
+
+fn get_nodes(edges: &HashMap<(usize, usize, usize, usize), i32>) -> HashMap<(usize, usize), usize> {
+    let mut res: HashMap<(usize, usize), usize> = HashMap::new();
+    for (edge, _) in edges {
+        if !res.contains_key(&(edge.0, edge.1)) {
+            res.insert((edge.0, edge.1), res.len());
+        }
+        if !res.contains_key(&(edge.2, edge.3)) {
+            res.insert((edge.2, edge.3), res.len());
+        }
+    }
+    return res
+}
+
+fn invert_map(room_nodes: &HashMap<(usize, usize), usize>) -> HashMap<usize, (usize, usize)> {
+    let mut res: HashMap<usize, (usize, usize)> = HashMap::new();
+    for (k, v) in room_nodes.iter() {
+        res.insert(*v, *k);
+    }
+    return res
+}
+
+fn solve_room(room_name: char, level: i32, 
+    rooms: &HashMap<(char, i32), HashMap<(usize, usize), char>>, 
+    ncols: usize, 
+    distance_map: &HashMap<(char, i32), HashMap<(usize, usize, usize, usize), i32>>) -> HashMap<(usize, usize, usize, usize), i32>{
+        let room_map = rooms.get(&(room_name, 0)).unwrap();
+
+        let mut room_nodes: HashMap<(usize, usize), usize> = HashMap::new();
+        let mut reverse_room_nodes: HashMap<usize, (usize, usize)> = HashMap::new();
+ 
+        let mut tiled = tile_subrooms(room_map, distance_map, level, ncols);
+        let room_nodes = get_nodes(&tiled);
+        let reverse_room_nodes = invert_map(&room_nodes); 
+        connect_subrooms(&mut tiled, &room_nodes, ncols, level);
+
+
+        let mut res: HashMap<(usize, usize, usize, usize), i32> = HashMap::new();
+
+        return res
+}
+
+fn connect_subrooms(tiled: &mut HashMap<(usize, usize, usize, usize), i32>, room_nodes: &HashMap<(usize, usize), usize>, ncols: usize, level: i32) {
+    for i in 0..ncols.pow((level+1) as u32) {
+        for j in 1..ncols {
+            let rowcol = j * ncols.pow((level) as u32);
+            let c1 = (rowcol, i);
+            let c2 = (rowcol-1, i);
+            if room_nodes.contains_key(&c1) && room_nodes.contains_key(&c2) {
+                tiled.insert((c1.0, c1.1, c2.0, c2.1), 1);
+            }
+
+            let c3 = (i, rowcol);
+            let c4 = (i, rowcol - 1);
+            if room_nodes.contains_key(&c3) && room_nodes.contains_key(&c4) {
+                tiled.insert((c3.0, c3.1, c4.0, c4.1), 1);
+            }
+        }
     }
 }
 
